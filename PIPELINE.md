@@ -55,7 +55,8 @@ guarantee).
 ## Requirements
 
 Python ≥ 3.9 and `pydicom`, `numpy`, `pandas`, `pyyaml`, `SimpleITK`. Importing the package
-also loads the original modules (`__init__.py`), which need `matplotlib` and `seaborn` as well.
+also loads the original modules (`__init__.py`), which is why `matplotlib` and `seaborn` are
+dependencies too.
 
 The versions are listed in `pyproject.toml` under `[project] dependencies`. `pip` reads
 them.
@@ -84,10 +85,11 @@ python -m dicom_extremities_preprocessor --input /path/rawdata --output /path/ta
 | Option | Default | Meaning |
 |---|---|---|
 | `--input` | *required* | raw data folder, searched recursively, may be read-only |
-| `--output` | *required* | target folder; use an empty one |
+| `--output` | *required* | target folder; the run stops if it already holds images |
 | `--views` | `dp,oblique` | which views to keep: `dp`, `oblique`, `lat` |
 
-Cases where one view is missing are removed, so every written image has its counterpart.
+Cases where one view is missing are removed, repeats included, so every written image has its
+counterpart.
 
 The same from Python:
 
@@ -112,7 +114,9 @@ run("/path/rawdata", "/path/target", views=("dp", "oblique"))
 `_split` appended if it was cut out of a two-hand image. 
 
 
-**Duplicates** count with `{n}`: Same patient, same date, same side, same view give the same name. Written files always have a real side (`L`/`R`) and are always `MTwo` (MONOCHROME2).
+**Duplicates** count with `{n}`: Same patient, same date, same side, same view give the same name
+(the photometry does not count, `MOne` is written as `MTwo`). Files are read in sorted path
+order, so the numbering is the same in every run. Written files always have a real side (`L`/`R`) and are always `MTwo` (MONOCHROME2).
 
 **`provenance.json`** records what produced this folder: date, source folder, rules file,
 files read and written, complete cases.
@@ -153,7 +157,8 @@ column `file_<view>` per view, empty where the view is missing, and `status`*
 - **Free text beats the tag.** `SeriesDescription` decides the body part, and for hands
   also the view! Seems like the tags are often a station default or something.
 - **For hands, `lat` means oblique.** What the text calls "lat"/"seitl." is the
-  Norgaard/Zither position - checked visually on 800 sample images. But not for feet, and
+  Norgaard/Zither position - checked visually on 800 sample images. Only the text: a
+  `ViewPosition` of LL/RL stays a lateral view. And not for feet, and
   not for wrists, where "seitl." really is a lateral view. That is one reason wrist images
   have to be filtered out first.
 - **Two hands on one image is not always in the tag!** Some are marked in the free text

@@ -82,14 +82,14 @@ def view(df, text, is_hand, rules, log) -> pd.Series:
     """
     from_tag = match_tag(df, "view_position", rules["view"]["tag"])
     from_text = first_match(text["series_description"], rules["view"]["text"])
-    result = coalesce(from_tag, from_text).where(~is_hand, coalesce(from_text, from_tag))
-
     if rules["hand"]["lat_is_oblique"]:
-        # For hands "lat"/"seitl." is the oblique view (see rules.yaml).
-        lat = is_hand & result.eq("lat")
-        result[lat] = "oblique"
+        # For hands the text "lat"/"seitl." is the oblique view (see rules.yaml);
+        # ViewPosition LL/RL stays a true lateral view.
+        lat = is_hand & from_text.eq("lat")
+        from_text = from_text.mask(lat, "oblique")
         if lat.any():
             log.info(f"{int(lat.sum())} hand images with 'lat'/'seitl.' counted as oblique")
+    result = coalesce(from_tag, from_text).where(~is_hand, coalesce(from_text, from_tag))
     conflicts = count_conflicts(from_tag[is_hand], from_text[is_hand])
     if conflicts:
         log.info(f"view: {conflicts} hand images where ViewPosition "
@@ -124,12 +124,16 @@ def select(df: pd.DataFrame, log=None, bodypart="H", view="dp") -> pd.DataFrame:
     """
     log = log or logging.getLogger(__name__)
     sel = df[(df["bodypart_new"] == bodypart) & (df["view_position_new"] == view)]
-    has_side = sel["laterality_new"].isin(["L", "R", "B"])
-    if (~has_side).any():
-        log.info(f"  {int((~has_side).sum())} images without a recognized side skipped")
-    sel = sel[has_side].copy()
+    usable = (sel["laterality_new"].isin(["L", "R", "B"])
+              & sel["photometric_interpretation_new"].isin(["MOne", "MTwo"]))
+    if (~usable).any():
+        log.info(f"  {int((~usable).sum())} images without a recognized side "
+                 f"or photometry skipped")
+    sel = sel[usable].copy()
 
-    sel["dup_suffix"] = sel.groupby("filename_new").cumcount().astype(str)
+    # Without the photometry: MOne becomes MTwo when written, and two images
+    # of one case must not end up under the same name.
+    sel["dup_suffix"] = sel.groupby(NAME_PARTS[:-1]).cumcount().astype(str)
     sel["filename_new_dupl"] = sel["filename_new"] + "_" + sel["dup_suffix"]
     log.info(f"selection {bodypart}/{view}: {len(sel)} of {len(df)} images")
     return sel

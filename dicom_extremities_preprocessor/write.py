@@ -85,4 +85,6 @@ def write_processed(sel, output_dicoms, log) -> pd.DataFrame:
             log.info(f"  {n}/{len(ordered)} processed")
 
     log.info(f"written {len(rows)}, errors {errors}")
+    if not rows:
+        return pd.DataFrame(columns=[*sel.columns, "IsMirrored", "filename_written"])
     return pd.DataFrame(rows)

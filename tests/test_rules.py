@@ -97,3 +97,23 @@ def test_rebuild_filename_follows_a_changed_category():
     row = sel.iloc[0].copy()
     row["laterality_new"] = "L"
     assert rules.rebuild_filename(row) == "1_20200303_H_L_dp_MTwo_0"
+
+
+def test_lateral_view_position_stays_lateral():
+    # only the text "lat"/"seitl." means oblique for hands, ViewPosition RL does not
+    df = categorize(header(view_position="RL", series_description="Hand re"),
+                    header(series_description="Hand seitl. re"))
+    assert list(df["view_position_new"]) == ["lat", "oblique"]
+
+
+def test_mone_and_mtwo_of_one_case_get_different_suffixes():
+    # MOne is written as MTwo -- the same suffix would overwrite one image
+    sel = rules.select(categorize(
+        header(series_description="Hand dp li", photometric_interpretation="MONOCHROME1"),
+        header(series_description="Hand dp li")), log, bodypart="H", view="dp")
+    assert list(sel["dup_suffix"]) == ["0", "1"]
+
+
+def test_select_drops_unknown_photometry():
+    df = categorize(header(series_description="Hand dp li", photometric_interpretation="RGB"))
+    assert rules.select(df, log, bodypart="H", view="dp").empty

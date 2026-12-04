@@ -40,22 +40,24 @@ def setup_logger(output_dir) -> logging.Logger:
     return log
 
 
+KEY = ["pat_id", "study_date", "laterality_new"]
+
+
 def build_pairs(dfs_by_view: dict, log) -> pd.DataFrame:
     """One row per case (pat_id, study_date, side) with the written file of
     every view (empty if missing) and ``status`` complete/incomplete.
 
     Runs after writing: bilateral images get their real sides L and R only there.
     """
-    key = ["pat_id", "study_date", "laterality_new"]
-    pairs = pd.DataFrame(columns=key)
+    pairs = pd.DataFrame(columns=KEY)
     for view, df in dfs_by_view.items():
-        written = df if len(df) else pd.DataFrame(columns=key + ["filename_written"])
+        written = df if len(df) else pd.DataFrame(columns=KEY + ["filename_written"])
         # A hand can have several images of one view at one visit (repeats,
         # duplicates): take the first by file name.
-        first = (written.sort_values("filename_written").groupby(key, as_index=False)
-                 .first()[key + ["filename_written"]])
+        first = (written.sort_values("filename_written").groupby(KEY, as_index=False)
+                 .first()[KEY + ["filename_written"]])
         pairs = pairs.merge(first.rename(columns={"filename_written": f"file_{view}"}),
-                            on=key, how="outer")
+                            on=KEY, how="outer")
 
     cols = [f"file_{v}" for v in dfs_by_view]
     complete = pairs[cols].notna().all(axis=1)
@@ -64,7 +66,19 @@ def build_pairs(dfs_by_view: dict, log) -> pd.DataFrame:
              f"{len(pairs)} (pat_id, study_date, side) cases")
     for c in cols:
         log.info(f"  {c}: {int(pairs[c].notna().sum())} present")
-    return pairs.sort_values(key).reset_index(drop=True)
+    return pairs.sort_values(KEY).reset_index(drop=True)
+
+
+def drop_incomplete(written_by_view, pairs, dicom_dir, log):
+    """Delete every written image of an incomplete case, repeats included."""
+    complete = set(pairs.loc[pairs["status"] == "complete", KEY].itertuples(index=False))
+    removed = [dicom_dir / v / row["filename_written"]
+               for v, df in written_by_view.items() for _, row in df.iterrows()
+               if tuple(row[KEY]) not in complete]
+    for path in removed:
+        path.unlink()
+    log.info(f"{len(removed)} images without a counterpart removed "
+             f"({int((pairs['status'] != 'complete').sum())} incomplete cases)")
 
 
 def run(input_dir, output_dir, rules=None, bodypart="H",
@@ -80,6 +94,8 @@ def run(input_dir, output_dir, rules=None, bodypart="H",
         raise SystemExit(f"source folder not found: {input_dir}")
 
     csv_dir, dicom_dir = output_dir / "csvs", output_dir / "dicoms"
+    if any(dicom_dir.rglob("*.dcm")):
+        raise SystemExit(f"target already holds images, choose an empty one: {dicom_dir}")
     csv_dir.mkdir(parents=True, exist_ok=True)
     log = setup_logger(output_dir)
     start = datetime.datetime.now()
@@ -104,12 +120,7 @@ def run(input_dir, output_dir, rules=None, bodypart="H",
     pairs = build_pairs(written_by_view, log)
     pairs.to_csv(csv_dir / "pairs.csv", index=False)
 
-    incomplete = pairs[pairs["status"] != "complete"]
-    removed = [dicom_dir / v / name for v in views for name in incomplete[f"file_{v}"].dropna()]
-    for path in removed:
-        path.unlink()
-    log.info(f"{len(removed)} images without a counterpart removed "
-             f"({len(incomplete)} incomplete cases)")
+    drop_incomplete(written_by_view, pairs, dicom_dir, log)
 
     # without this file the data state cannot be traced back later
     complete = int((pairs["status"] == "complete").sum())

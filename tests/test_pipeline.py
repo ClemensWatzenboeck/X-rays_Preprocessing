@@ -15,9 +15,10 @@ from dicom_extremities_preprocessor import header, pipeline, pixels, rules, writ
 
 SAMPLES = Path(__file__).resolve().parent / "sample_data"
 
+# The assertions name these files, another sample set would fail them.
 pytestmark = pytest.mark.skipif(
-    not SAMPLES.is_dir() or not any(SAMPLES.glob("*.dcm")),
-    reason="no DICOMs in tests/sample_data",
+    not all((SAMPLES / f"raw_{i:02d}.dcm").is_file() for i in range(1, 9)),
+    reason="sample set raw_01..raw_08.dcm not in tests/sample_data",
 )
 
 
@@ -105,3 +106,9 @@ def test_command_line_writes_images_and_pairs(tmp_path):
     complete = pairs[pairs["status"] == "complete"]
     kept = {*complete["file_dp"], *complete["file_oblique"]}
     assert kept and written(tmp_path) == sorted(kept)
+
+
+def test_run_refuses_a_target_with_images(result):
+    # old images would stay next to the new ones and be counted with them
+    with pytest.raises(SystemExit, match="already holds images"):
+        pipeline.run(SAMPLES, result, bodypart="H", views=("dp", "oblique"))

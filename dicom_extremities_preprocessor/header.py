@@ -6,6 +6,7 @@ between minutes and hours, because the pixels are almost the whole volume.
 
 Nothing here decides anything. What the values mean is settled in ``rules.py``.
 """
+import logging
 import os
 
 import numpy as np
@@ -41,7 +42,9 @@ def extract_metadata(file_path: str, tag_map: dict):
         reader.SetFileName(file_path)
         reader.LoadPrivateTagsOn()
         reader.ReadImageInformation()
-    except Exception:
+    except Exception as e:
+        logging.getLogger("Preprocessing").warning(
+            f"not read: {file_path}: {type(e).__name__}: {e}")
         return None
 
     entry = {}
@@ -63,9 +66,9 @@ def scan_metadata(input_dir, tags, log) -> pd.DataFrame:
     No suffix filter, because raw data often has no ``.dcm`` suffix. Serial
     ``os.walk``, because a parallel walk over sshfs silently misses folders.
     """
-    files = [os.path.join(dp, f)
-             for dp, _, names in os.walk(input_dir)
-             for f in names if not f.startswith(".")]
+    files = sorted(os.path.join(dp, f)
+                   for dp, _, names in os.walk(input_dir)
+                   for f in names if not f.startswith("."))
     log.info(f"files found: {len(files)}")
 
     entries = [m for f in files if (m := extract_metadata(f, tags))]
@@ -74,4 +77,6 @@ def scan_metadata(input_dir, tags, log) -> pd.DataFrame:
         raise SystemExit(f"No readable DICOMs under {input_dir}")
 
     log.info(f"headers read: {len(df)} of {len(files)}")
+    if len(df) < len(files):
+        log.info(f"  {len(files) - len(df)} files skipped (not readable as DICOM), paths above")
     return df
