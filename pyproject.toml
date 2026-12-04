@@ -15,6 +15,8 @@ dependencies = [
   "pyyaml>=6.0",
   "SimpleITK>=2.3",
   "scikit-learn>=1.0",
+  "matplotlib>=3.5",
+  "seaborn>=0.12",
 ]
 
 [project.scripts]
@@ -31,4 +33,4 @@ where = ["."]
 include = ["dicom_extremities_preprocessor*"]
 
 [tool.setuptools.package-data]
-dicom_extremities_preprocessor = ["resources/*.yaml"]
+dicom_extremities_preprocessor = ["resources/*.yaml", "config/*.yaml"]

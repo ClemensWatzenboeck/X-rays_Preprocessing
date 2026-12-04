@@ -30,3 +30,16 @@ It downloads raw DICOM files extracted from the server and performs the followin
 - Splits images containing both hands if no separate left and right images are already available in the dataset
 - Mirrors right-hand images to standardize orientation
 - Standardizes photometric interpretation to MONOCHROME2
+
+### Full pipeline: raw DICOMs to paired hand radiographs
+
+New modules next to the keyword matching above, nothing of it changed. They take a raw
+export folder to standardized, paired PA and oblique hand images (body part, side and view
+derived from header and free text, MONOCHROME2, right hands mirrored, two-hand images split):
+
+```bash
+python -m dicom_extremities_preprocessor --input /path/rawdata --output /path/target
+```
+
+Rules in `dicom_extremities_preprocessor/config/rules.yaml`, tests in `tests/`. Details:
+[PIPELINE.md](PIPELINE.md).
